@@ -194,15 +194,20 @@ itself.
 
 ## How it's built
 
-- **Engine.** [Strata](https://github.com/Preponderous-Software/strata) through its web kit. Tangle's
-  own small host, `engine/host.cpp`, keeps textures and meshes by slot plus lists of primitives, glow
-  points and lights, and draws in first person. `engine/build.sh` builds it against Strata's public
-  v0.7.0 wasm release (SHA-256 checked, emsdk 6.0.11) into `engine/tangle-engine.{js,wasm}`, and
-  copies the kit's page scripts beside it. The outputs are committed, so playing needs no build step.
-  The page builds every mesh and texture in JavaScript and hands them over once, then moves the eye
-  each frame.
+- **Engine.** [Strata](https://github.com/Preponderous-Software/strata) through its web kit. The
+  engine began here and now lives in [room-kit](https://github.com/Preponderous-Software/room-kit),
+  shared with Tangle's sister games: a small host (`engine/host.cpp` there) keeps textures and meshes
+  by slot plus lists of primitives, glow points and lights, and draws in first person. room-kit builds
+  it, byte-reproducibly, against a pinned Strata wasm release; the outputs are vendored into
+  `engine/`, so playing needs no build step. The page builds every mesh and texture in JavaScript and
+  hands them over once, then moves the eye each frame.
+- **Room kit.** `src/kit/` is room-kit's game shell, vendored and pinned (`tools/room-kit/PIN`):
+  walking (`walk.js`, pure, with node tests), meshes (`geom.js`), sound (`audio.js`, every sound
+  synthesized with Web Audio), the cards, menu, input, HUD and engine plumbing (`shell.js`).
+  `tools/room-kit/update.sh` pulls a newer kit in; `tools/room-kit/check.sh` (in CI) fails if a
+  vendored file was edited; `tools/room-kit/smoke.cjs` boots the game headless and walks into its
+  rooms (also in CI). Don't edit `src/kit/` here: change room-kit, then update.
 - **Code.**
-  - `src/walk.js`: walking, collision, floors and the ramp. Pure, with node tests.
   - `src/miu.js`: the MIU rules.
   - `src/sentences.js`: Room 3's sentences, with checks that each answer is true of itself.
   - `src/diagonal.js`: Room 5's list, the diagonal and the librarian's answers.
@@ -210,11 +215,9 @@ itself.
   - `src/save.js`: what is kept in localStorage (progress and settings), how it is read back, and the save format version. Pure, with node tests against real saves.
   - `src/probe.js`: the playtester probe (only with `?probe`).
   - `src/tribar.js`: the tribar construction.
-  - `src/geom.js`: vector helpers and the mesh builder every shape is made with. No DOM, no engine.
   - `src/world.js`: the house layout.
   - `src/text.js`: plaques drawn on a canvas.
-  - `src/audio.js`: every sound, synthesized with Web Audio: footsteps, room tones, cues and chords.
-  - `src/game.js`: the page.
+  - `src/game.js`: the page: the rooms, puzzles and narration, on room-kit's shell.
 - **How the tribar works.** It is built nearly orthographically: three bars along x, y and z, with
   their free ends offset along (1,1,1). One bar is cut exactly by the other's silhouette prism.
   Then every vertex is slid along its own line of sight from the viewpoint, which is a projective

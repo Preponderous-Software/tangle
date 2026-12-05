@@ -1,13 +1,17 @@
 // Tangle: the page. Boots the Strata hall engine, builds the house, runs walking, the two puzzles,
-// the narration, the cards (title, pause menu, debrief) and the sound. Pure logic lives in walk.js,
-// miu.js, tribar.js, world.js and save.js.
-import {v3, MeshBuilder} from "./geom.js";
-import * as Walk from "./walk.js";
+// the narration and the sound. Pure logic lives in miu.js, tribar.js, world.js and save.js; the
+// shell around the rooms (cards, menu, input, HUD, engine plumbing) is the room kit's (src/kit/,
+// vendored from Preponderous-Software/room-kit: see tools/room-kit).
+import {v3, MeshBuilder} from "./kit/geom.js";
+import * as Walk from "./kit/walk.js";
 import {moves, MAX_LEN} from "./miu.js";
 import {buildTribar} from "./tribar.js";
 import * as World from "./world.js";
 import * as Text from "./text.js";
-import * as Audio from "./audio.js";
+import * as Audio from "./kit/audio.js";
+import {createShell, store} from "./kit/shell.js";
+import {MESH_UNLIT, LATE, EMPTY} from "./kit/engine.js";
+import {rayHit} from "./kit/ray.js";
 import {SENTENCES, answer as answerSentence, nestingDepth} from "./sentences.js";
 import * as Diag from "./diagonal.js";
 import * as Prover from "./prover.js";
@@ -17,14 +21,9 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const driven = params.get("drive") === "1";
 const canvas = $("view");
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } },
-};
 const {SAVE_KEY, SETTINGS_KEY} = Save;
-const touchFirst = matchMedia("(pointer: coarse)").matches;
-const HOLD = 1.0, MIN_HFOV = 74;
-let ambient = 0.45, fovNow = 66;  // set from settings at boot
+const HOLD = 1.0;
+Audio.roomNames(["hub", "tri", "miu", "scr", "list", "prv"]);
 const SPAWN = {x: 0, z: -0.8, yaw: Math.PI / 2, pitch: -0.04};
 
 // ------------------------------------------------------------------ state
@@ -52,11 +51,9 @@ if (params.get("skip") === "6") {
 }
 const saved = Save.parseRecord(store.get(SAVE_KEY));
 const settings = Save.loadSettings(store.get(SETTINGS_KEY));
-document.documentElement.style.setProperty("--ui", settings.text);
 const state = Save.restoreState(saved, {driven});
 const hasProgress = state.solved.tribar || state.solved.miu || state.solved.scr || state.solved.stair || state.solved.list || state.solved.godel || state.made.length > 1 || state.seenRooms.size > 0;
 function save() { store.set(SAVE_KEY, Save.saveRecord(state, me)); }
-function saveSettings() { store.set(SETTINGS_KEY, JSON.stringify(settings)); }
 
 const collide = World.collision(state);
 let me = Walk.spawn(SPAWN.x, SPAWN.z, SPAWN.yaw, SPAWN.pitch);
@@ -66,35 +63,31 @@ if (saved.pose && Number.isFinite(saved.pose.x)) {  // back where you left off
 }
 let mod = null, kit = null;
 
-// ------------------------------------------------------------------ engine plumbing (engine/host.cpp)
-function heap() { return new Uint8Array(mod.HEAPF32.buffer); }
-function put(typed) {
-  const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
-  const ptr = mod._malloc(Math.max(bytes.length, 4));
-  heap().set(bytes, ptr);
-  return ptr;
-}
-function texture(slot, img) {
-  const ptr = put(new Uint8Array(img.rgba.buffer, img.rgba.byteOffset, img.rgba.byteLength));
-  try { return mod._tangle_texture(slot, img.w, img.h, ptr, 0); } finally { mod._free(ptr); }
-}
-const MESH_UNLIT = 1, LATE = 0x10000;
-const EMPTY = {positions: [], normals: [], colors: [], uvs: [], indices: []};
-function mesh(slot, mb, textureSlot = -1, flags = 0) {
-  const p = put(new Float32Array(mb.positions)), n = put(new Float32Array(mb.normals));
-  const c = put(new Float32Array(mb.colors)), u = mb.uvs.length ? put(new Float32Array(mb.uvs)) : 0;
-  const i = put(new Uint32Array(mb.indices));
-  try {
-    const bad = mod._tangle_mesh(slot, p, n, c, u, mb.positions.length / 3, i, mb.indices.length, textureSlot, flags);
-    if (bad && mb.positions.length) console.error(`tangle: the engine refused mesh slot ${slot}`);
-    return bad;
-  } finally { [p, n, c, u, i].forEach((x) => x && mod._free(x)); }
-}
-function rows(fn, list) {
-  const flat = new Float32Array(list.flat());
-  const ptr = put(flat.length ? flat : new Float32Array(1));
-  try { fn(ptr, list.length); } finally { mod._free(ptr); }
-}
+// ------------------------------------------------------------------ the shell (src/kit/shell.js)
+const shell = createShell({
+  name: "tangle", title: "Tangle", state, settings, settingsKey: SETTINGS_KEY, saveKey: SAVE_KEY, store, driven,
+  me: () => me, focus: () => focus, press, save, hasProgress,
+  begin: () => { if (!hasProgress) intro(); else welcomeBack(); },
+  help: {
+    touch: [["Stick", "walk (push far to run)"], ["Drag", "look around"], ["Use / tap", "press what you're looking at"], ["≡", "this menu"]],
+    desk: [["W A S D", "walk (Shift to run)"], ["Mouse", "look around"], ["← → PgUp PgDn", "turn and look up or down without a mouse"], ["E / click", "use what you're looking at"], ["1–9, Enter", "press a nearby desk's buttons by number"], ["Esc", "this menu"]],
+    howTouch: "<b>Walk</b> with the stick · <b>look</b> by dragging · <b>use</b> things with the Use button. Each room is a puzzle; read the plaques.",
+    howDesk: "<b>Walk</b> with W A S D · <b>look</b> with the mouse (or the arrow keys) · <b>use</b> things with E, or a desk's number keys. Esc pauses. Each room is a puzzle; read the plaques.",
+  },
+  // number keys press the n-th button of the nearest desk or lectern (Enter: its CHECK), so you
+  // needn't aim at small buttons (slow machines, keyboard-only players)
+  onKey(e) {
+    if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !e.repeat) pressNth(Number(e.code.slice(-1)));
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && nearestPanel() && nearestPanel().enter) press(nearestPanel().enter);
+  },
+  // the last card, once the Prover's debrief has been read
+  beforePlay() {
+    if (pendingEnd && state.solved.godel) { const d = pendingEnd; pendingEnd = null; debrief(d); return true; }
+    return false;
+  },
+  objectiveText: (text) => text.replace(/^Next: (.)/, (m, c) => c.toUpperCase()),  // the box already says NEXT
+});
+const {texture, mesh, rows, say, captions, objective, setCard, debrief, openMenu, input, settleDrag, fitFov, screenRay, touchFirst} = shell;
 
 // ------------------------------------------------------------------ building the house
 const SLOT = {shells: 1, props: 2, tribar: 3, pole: 4, gate: 5, hub: 10, west: 11, east: 12, tri: 13, rules: 14,
@@ -957,112 +950,6 @@ function solveTribar() {
   objective(allSolved() ? endObjective() : "Walk sideways and watch it break. " + nextObjective().replace("Next: ", "Then "));
 }
 
-// ------------------------------------------------------------------ HUD: captions, objective, cards
-const queue = [];
-let showing = null, showUntil = 0;
-function say(text, ms = 6000, urgent = false) {
-  if (showing && showing.text === text) return;
-  if (urgent) { queue.length = 0; showing = null; }
-  if (queue.some((q) => q.text === text)) return;
-  queue.push({text, ms});
-}
-function captions(now) {
-  const el = $("caption");
-  if (showing && now < showUntil) return;
-  if (showing) { showing = null; el.classList.add("out"); return; }
-  if (!queue.length || state.card) return;
-  showing = queue.shift(); showUntil = now + showing.ms;
-  el.textContent = showing.text; el.hidden = false;
-  requestAnimationFrame(() => el.classList.remove("out"));
-}
-let freshTimer = 0;
-function objective(text) {
-  const el = $("objective");
-  text = text.replace(/^Next: (.)/, (m, c) => c.toUpperCase());  // the box already says NEXT
-  if (el.textContent === text) return;
-  el.textContent = text; el.hidden = false; el.classList.add("fresh");
-  clearTimeout(freshTimer); freshTimer = setTimeout(() => el.classList.remove("fresh"), 1400);
-}
-function setCard(name) {
-  for (const id of ["title", "menu", "panel"]) $(id).hidden = id !== name;
-  state.card = name;
-  document.body.classList.toggle("carded", !!name);
-  if (name && document.pointerLockElement) document.exitPointerLock();
-  if (name) keys.clear();
-  holdView(!!name);
-}
-// While a card is up nothing in the house needs to move, so stop drawing it: on a slow, software-
-// rendered machine each frame can take a second or more, and the card's buttons wait behind it. A
-// frame or two still draws first, so the house shows (dimmed) behind the card.
-function holdView(hold) {
-  if (!kit || driven) return;
-  if (hold) {
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (state.card) kit.running = false; }));
-  } else {
-    // A loop frame still pending from before the hold was asked for earlier than this one, so it
-    // runs first, sees running is false and stops: there is never a second loop.
-    requestAnimationFrame(() => {
-      if (state.card || kit.running) return;
-      document.dispatchEvent(new Event("visibilitychange"));  // the kit restarts its frame-time window
-      kit.start();
-    });
-  }
-}
-function play() {  // leave a card and go back to the house
-  setCard(null);
-  if (pendingDebrief) { const d = pendingDebrief; pendingDebrief = null; debrief(d); return; }
-  if (pendingEnd && state.solved.godel) { const d = pendingEnd; pendingEnd = null; debrief(d); return; }
-  Audio.start(); Audio.setMuted(!settings.sound); Audio.room(state.room);
-  if (!touchFirst) lockPointer();
-  canvas.focus();
-}
-let pendingDebrief = null;
-// Chrome refuses a re-lock within about a second of Esc (and says so through a promise): then a
-// click on the view locks it.
-function lockPointer() {
-  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* unsupported */ }
-}
-function debrief(d) {
-  if (state.card) { pendingDebrief = d; return; }  // shown when the player is back in the house
-  const {title, what, why} = d;
-  $("panel-title").textContent = title; $("panel-what").textContent = what; $("panel-why").textContent = why;
-  setCard("panel"); $("panel-ok").focus();
-}
-$("panel-ok").addEventListener("click", play);
-$("begin").addEventListener("click", () => { play(); if (!hasProgress) intro(); else welcomeBack(); });
-let freshArmed = false;
-$("fresh").addEventListener("click", (e) => {
-  if (!freshArmed) { freshArmed = true; e.target.textContent = "Sure? This forgets your progress"; return; }
-  store.set(SAVE_KEY, "{}"); location.reload();
-});
-$("resume").addEventListener("click", play);
-let restartArmed = false;
-$("restart").addEventListener("click", (e) => {
-  if (!restartArmed) { restartArmed = true; e.target.textContent = "Sure? This forgets your progress"; e.target.classList.add("danger"); return; }
-  store.set(SAVE_KEY, "{}"); location.reload();
-});
-$("menubtn").addEventListener("click", () => openMenu());
-function openMenu() {
-  restartArmed = false; $("restart").textContent = "Start over"; $("restart").classList.remove("danger");
-  setCard("menu"); $("resume").focus();
-}
-$("fov").value = settings.fov; $("textsize").value = String(settings.text);
-$("fov").addEventListener("input", (e) => { settings.fov = Number(e.target.value); saveSettings(); });
-$("textsize").addEventListener("change", (e) => { settings.text = Number(e.target.value); document.documentElement.style.setProperty("--ui", settings.text); saveSettings(); });
-$("sens").value = settings.sens; $("invert").checked = settings.invert; $("soundon").checked = settings.sound;
-$("sens").addEventListener("input", (e) => { settings.sens = Number(e.target.value); saveSettings(); });
-$("invert").addEventListener("change", (e) => { settings.invert = e.target.checked; saveSettings(); });
-$("soundon").addEventListener("change", (e) => { settings.sound = e.target.checked; Audio.setMuted(!settings.sound); saveSettings(); });
-
-const KEYS = touchFirst
-  ? [["Stick", "walk (push far to run)"], ["Drag", "look around"], ["Use / tap", "press what you're looking at"], ["≡", "this menu"]]
-  : [["W A S D", "walk (Shift to run)"], ["Mouse", "look around"], ["← → PgUp PgDn", "turn and look up or down without a mouse"], ["E / click", "use what you're looking at"], ["1–9, Enter", "press a nearby desk's buttons by number"], ["Esc", "this menu"]];
-$("keys").innerHTML = KEYS.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join("");
-$("how").innerHTML = touchFirst
-  ? "<b>Walk</b> with the stick · <b>look</b> by dragging · <b>use</b> things with the Use button. Each room is a puzzle; read the plaques."
-  : "<b>Walk</b> with W A S D · <b>look</b> with the mouse (or the arrow keys) · <b>use</b> things with E, or a desk's number keys. Esc pauses. Each room is a puzzle; read the plaques.";
-if (hasProgress) { $("begin").textContent = "Continue"; $("fresh").hidden = false; }
-
 function intro() {
   objective("Read the plaque ahead, then take the door on the left: Room 1, the Triangle.");
   say("Welcome. Read the plaque on the far wall: you can read it from here.", 6000);
@@ -1139,105 +1026,9 @@ function enterRoom(r) {
   }
 }
 
-// ------------------------------------------------------------------ input
-const keys = new Set();
-addEventListener("keydown", (e) => {
-  if (state.card === "panel" && (e.key === "Enter" || e.key === "Escape") && document.activeElement !== $("panel-ok")) { play(); return; }
-  if (state.card === "menu" && e.key === "Escape") { play(); return; }
-  if (state.card) return;
-  keys.add(e.code);
-  if (e.code === "KeyE" && !e.repeat) use();
-  // number keys press the n-th button of the nearest desk or lectern (Enter: its CHECK), so you
-  // needn't aim at small buttons (slow machines, keyboard-only players)
-  if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !e.repeat) pressNth(Number(e.code.slice(-1)));
-  if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && nearestPanel() && nearestPanel().enter) press(nearestPanel().enter);
-  // a tap of PageUp/PageDown tilts a small, fixed step (holding keeps tilting)
-  if ((e.code === "PageUp" || e.code === "PageDown") && !e.repeat && kit) {
-    kit.cam.pitch = Math.min(Math.max(kit.cam.pitch + (e.code === "PageDown" ? 0.06 : -0.06), -1.2), 1.2);
-    camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch};
-  }
-  if (["KeyW", "KeyA", "KeyS", "KeyD", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown"].includes(e.code)) e.preventDefault();
-});
-addEventListener("keyup", (e) => keys.delete(e.code));
-addEventListener("blur", () => keys.clear());
-
-canvas.addEventListener("click", () => {
-  if (touchFirst || state.card) return;
-  if (document.pointerLockElement !== canvas) lockPointer();
-  else use();
-});
-// Esc frees the mouse: that is the pause menu (unless a card is already up)
-document.addEventListener("pointerlockchange", () => {
-  if (document.pointerLockElement !== canvas && !state.card && !driven && !touchFirst) openMenu();
-});
-let camSeen = null;  // the camera as this page last left it; a drag (the kit's) moves it in between
-document.addEventListener("mousemove", (e) => {
-  if (document.pointerLockElement !== canvas || !kit || state.card) return;
-  const k = 0.0024 * settings.sens;
-  kit.cam.yaw += e.movementX * k;
-  kit.cam.pitch = Math.min(Math.max(kit.cam.pitch + e.movementY * k * (settings.invert ? -1 : 1), -1.2), 1.2);
-  camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch};
-});
-// A drag on the view (touch, or a mouse without the pointer lock) turns the camera through the kit:
-// scale that turn by the look speed and flip it for invert, as the locked mouse is.
-function settleDrag() {
-  if (camSeen) {
-    const dy = kit.cam.yaw - camSeen.yaw, dp = kit.cam.pitch - camSeen.pitch;
-    if (dy || dp) {
-      kit.cam.yaw = camSeen.yaw + dy * settings.sens;
-      kit.cam.pitch = Math.min(Math.max(camSeen.pitch + dp * settings.sens * (settings.invert ? -1 : 1), -1.2), 1.2);
-    }
-  }
-  camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch};
-}
-document.addEventListener("visibilitychange", () => { if (document.hidden && kit) save(); });
-addEventListener("pagehide", () => { if (kit) save(); });
-
-// touch: a stick on the left, a Use button on the right; dragging the view looks around (the kit's drag)
-let stickInput = {forward: 0, right: 0, run: false}, stickId = null, stickOrigin = null;
-const stickEl = $("stick"), knob = $("knob");
-stickEl.addEventListener("pointerdown", (e) => { stickId = e.pointerId; stickOrigin = [e.clientX, e.clientY]; stickEl.setPointerCapture(e.pointerId); e.preventDefault(); Audio.start(); });
-stickEl.addEventListener("pointermove", (e) => {
-  if (e.pointerId !== stickId) return;
-  const dx = e.clientX - stickOrigin[0], dy = e.clientY - stickOrigin[1], R = 56;
-  stickInput = Walk.stick(dx, dy, R);
-  const m = Math.min(1, Math.hypot(dx, dy) / R), a = Math.atan2(dy, dx);
-  knob.style.transform = `translate(${Math.cos(a) * m * R}px, ${Math.sin(a) * m * R}px)`;
-});
-const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; stickInput = {forward: 0, right: 0, run: false}; knob.style.transform = ""; };
-stickEl.addEventListener("pointerup", stickEnd); stickEl.addEventListener("pointercancel", stickEnd);
-$("use").addEventListener("click", () => use());
-if (touchFirst) document.body.classList.add("touch");
-
-function input(dt) {
-  const k = (c) => keys.has(c);
-  let forward = (k("KeyW") || k("ArrowUp") ? 1 : 0) - (k("KeyS") || k("ArrowDown") ? 1 : 0);
-  let right = (k("KeyD") ? 1 : 0) - (k("KeyA") ? 1 : 0);
-  // the arrow keys turn at a steady 1.8 rad a second (about 103 degrees), whatever the frame rate
-  if (k("ArrowLeft") && kit) { kit.cam.yaw -= 1.8 * dt * settings.sens; camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch}; }
-  if (k("ArrowRight") && kit) { kit.cam.yaw += 1.8 * dt * settings.sens; camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch}; }
-  // Page Up / Page Down tilt the view (for keyboard-only players)
-  if ((k("PageUp") || k("PageDown")) && kit) {
-    kit.cam.pitch = Math.min(Math.max(kit.cam.pitch + (k("PageDown") ? 1 : -1) * 0.8 * dt * settings.sens, -1.2), 1.2);
-    camSeen = {yaw: kit.cam.yaw, pitch: kit.cam.pitch};
-  }
-  if (stickId != null) { forward = stickInput.forward; right = stickInput.right; }
-  return {forward, right, run: k("ShiftLeft") || k("ShiftRight") || stickInput.run};
-}
-
+// ------------------------------------------------------------------ aiming
 // What the crosshair is on: a console button or the declare button, within reach.
 let focus = null;
-function rayHit(o, d, lo, hi) {
-  let t0 = 0, t1 = 4;
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(d[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) return null; continue; }
-    let a = (lo[i] - o[i]) / d[i], b = (hi[i] - o[i]) / d[i];
-    if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    if (t0 > t1) return null;
-  }
-  return t0;
-}
 function targets() {
   const t = [];
   for (const [id, , x] of World.BUTTONS) t.push({id, lo: [x - 0.26, World.BUTTON_Y - 0.08, World.BUTTON_Z - 0.24], hi: [x + 0.26, World.BUTTON_Y + 0.1, World.BUTTON_Z + 0.24]});
@@ -1299,22 +1090,6 @@ function pressNth(n) {
   const id = p.ids[n - 1];
   if (!targets().some((t) => t.id === id)) { Audio.cue("nope"); return; }  // dark (solved) buttons stay dark
   press(id);
-}
-
-function use() {
-  if (state.card) return;
-  if (focus) press(focus.id);
-}
-function fitFov() {
-  const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  const need = 2 * Math.atan(Math.tan(MIN_HFOV * Math.PI / 360) / asp) * 180 / Math.PI;
-  const f = Math.min(100, Math.max(settings.fov, need));
-  if (Math.abs(f - fovNow) > 0.1) { fovNow = f; mod._tangle_view(ambient, fovNow); }
-}
-function screenRay(nx, ny) {  // normalised device coords -> world direction
-  const f = Walk.lookDir(me.yaw, me.pitch), r = v3.norm(v3.cross(f, [0, 1, 0])), u = v3.cross(r, f);
-  const th = Math.tan(fovNow * Math.PI / 360), asp = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  return v3.norm(v3.add(f, v3.add(v3.mul(r, nx * th * asp), v3.mul(u, ny * th))));
 }
 
 // ------------------------------------------------------------------ frame
@@ -1394,44 +1169,18 @@ function tick(t, now) {
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  mod = await StrataLoader.load({script: "engine/tangle-engine.js", factory: "createTangleEngine", wasm: "engine/tangle-engine.wasm",
-    title: "Tangle", poster: "assets/poster.jpg", fallback: {href: "https://get.webgl.org/webgl2/", text: "Check WebGL 2 on this computer"}});
-  const name = (() => { try { const g = document.createElement("canvas").getContext("webgl2"); const x = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch (e) { return ""; } })();
-  const software = /swiftshader|llvmpipe|software/i.test(name);
-  mod._tangle_configure(software ? 0 : 1, driven ? 1 : 0);
-  kit = StrataKit.create({
-    module: mod, canvas,
-    camera: {yaw: me.yaw, pitch: me.pitch, dist: 1, tx: me.x, ty: me.y + Walk.EYE, tz: me.z},
-    limits: {minPitch: -1.2, maxPitch: 1.2, minDist: 1, maxDist: 1},
-    idleOrbit: false, dprCap: software ? 0.75 : 1.5, quality: software ? 0 : undefined,
-    frame: tick,
-    after: (t, now) => captureScreen(now),
-    onKey: (e) => e.key !== "Tab",
-    pick: (x, y) => aim(screenRay(x / canvas.clientWidth * 2 - 1, 1 - y / canvas.clientHeight * 2)),
-    idOf: (hit) => hit.id,
-    onTap: (hit) => { if (touchFirst && hit && !state.card) press(hit.id); },
-    // still slow at the lowest tier: fewer pixels and brighter ambient instead of point lights
-    onSlow: () => { kit.dprCap = Math.max(0.5, kit.dprCap * 0.75); ambient = 0.62; mod._tangle_view(ambient, fovNow); },
-    onFatal: (code, msg) => StrataLoader.fallback(code, msg),
-  });
-  ambient = software ? 0.62 : 0.45; fovNow = settings.fov;
-  mod._tangle_view(ambient, fovNow);
+  ({mod, kit} = await shell.boot({frame: tick, after: (t, now) => captureScreen(now), aim}));
   buildScene();
   state.room = roomAt(me.x, me.z);
-  if (driven) { setCard(null); welcomeBack(); } else { setCard("title"); $("begin").focus(); }
-  if (!driven) kit.start();  // setCard("title") above stops it again after the first frame
-  // The loader fades out over a few frames, which on a slow machine is seconds of a ghostly "Loading"
-  // card over the title. index.html hides it outright once it's done; this makes sure.
-  StrataLoader.done();
-  for (const l of document.querySelectorAll(".sk-loader")) if (StrataLoader.state === "done") l.hidden = true;
+  shell.ready(welcomeBack);
   // tools (tools/shots.cjs) drive the game through this
   window.__tangle = {
     state, get me() { return me; },
-    pose(x, z, yaw, pitch = 0) { me = {...me, x, z, y: Walk.floorAt(collide, x, z, x > 19 ? 9 : 0), yaw, pitch}; Object.assign(kit.cam, {yaw, pitch, tx: x, ty: me.y + Walk.EYE, tz: z}); camSeen = {yaw, pitch}; },
-    look(yaw, pitch) { kit.cam.yaw = yaw; kit.cam.pitch = pitch; camSeen = {yaw, pitch}; },
+    pose(x, z, yaw, pitch = 0) { me = {...me, x, z, y: Walk.floorAt(collide, x, z, x > 19 ? 9 : 0), yaw, pitch}; Object.assign(kit.cam, {yaw, pitch, tx: x, ty: me.y + Walk.EYE, tz: z}); shell.seeCam(); },
+    look(yaw, pitch) { kit.cam.yaw = yaw; kit.cam.pitch = pitch; shell.seeCam(); },
     press, card: setCard, openMenu, step(dt, inp) { me = Walk.step(me, inp, dt, collide); },
     reset() { store.set(SAVE_KEY, "{}"); },
   };
 }
 if (params.has("probe")) import("./probe.js").then((m) => m.startProbe()).catch(() => {});  // playtester (tools/playtest)
-boot().catch((e) => { console.error(e); StrataLoader.fallback && StrataLoader.fallback("engine", String(e)); });
+shell.run(boot());

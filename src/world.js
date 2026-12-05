@@ -1,7 +1,7 @@
 // The house: three rooms, their walls (meshes and collision), floors, lights and the fixed places
 // the game logic needs. Metres, y up. Pure data + mesh building (no DOM, no engine).
-import {MeshBuilder} from "./geom.js";
-import {EYE} from "./walk.js";
+import {MeshBuilder} from "./kit/geom.js";
+import {EYE} from "./kit/walk.js";
 
 export const HUB = {x0: -6, z0: -6, x1: 6, z1: 6, h: 4.2};
 export const TRI = {x0: -23, z0: -8, x1: -9, z1: 8, h: 6};

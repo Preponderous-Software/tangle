@@ -1,0 +1,11 @@
+{
+  "page": "index.html",
+  "ready": "window.__tangle && window.__strataKit",
+  "api": "__tangle",
+  "poses": [
+    {"name": "hall", "pose": [0, 4.2, 1.5708, 0.05], "room": "hub"},
+    {"name": "triangle", "pose": [-9.6, 0, 0.35, 0.02], "room": "tri"},
+    {"name": "machine", "pose": [16, -2.2, 1.5708, 0.3], "room": "miu"}
+  ],
+  "player": true
+}
