@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildTribar} from "../src/tribar.js";
-import {v3} from "../src/geom.js";
+import {v3} from "../src/kit/geom.js";
 import {moves, countI, reachable, spots} from "../src/miu.js";
-import {step, spawn, resolve, floorAt, lookDir} from "../src/walk.js";
+import {step, spawn, resolve, floorAt, lookDir} from "../src/kit/walk.js";
 
 const eye = [-11, 1.62, 4.5], centre = [-18.5, 2.4, -2.5];
 

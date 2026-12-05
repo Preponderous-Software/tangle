@@ -1,7 +1,7 @@
 // Walk the house's real routes with the real collision: every place the game needs is reachable.
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as Walk from "../src/walk.js";
+import * as Walk from "../src/kit/walk.js";
 import * as World from "../src/world.js";
 
 // Turn toward each waypoint (a test harness may steer; the game never turns the camera itself).

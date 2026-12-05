@@ -10,7 +10,7 @@
 //    perspective image from E is the orthographic image; depth order is kept, so occlusion is too.
 //    The map is projective: flat faces stay flat. From anywhere else the sculpture is visibly broken
 //    and tapered, like real forced-perspective tribar sculptures.
-import {v3, MeshBuilder} from "./geom.js";
+import {v3, MeshBuilder} from "./kit/geom.js";
 
 const D_LOCAL = v3.norm([1, 1, 1]);
 
