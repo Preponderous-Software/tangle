@@ -112,6 +112,46 @@ test("walking into a doorway off-centre slides you through instead of pinning yo
   assert.ok(me.z > 22, `into the corridor (at ${me.x.toFixed(2)}, ${me.z.toFixed(2)})`);
 });
 
+const ALL_SOLVED = {tribar: true, miu: true, scr: true, stair: true, list: true, godel: true};
+
+test("every doorway lets you through from both sides, even walking at the edge of its frame", () => {
+  const w = World.collision({gateOpen: true, solved: ALL_SOLVED});
+  const {HUB, TRI, MIU, SCR, VEST, STAIR, LIST, PRV, DOOR4, DOOR5, DOOR6} = World, D = [-1.2, 1.2];
+  // [from -> to, the axis you walk along, the doorway's place on it, which way, its span]. Written out
+  // rather than read from w.doors, so a doorway missing from that list fails here.
+  const doorways = [
+    ["hall -> Triangle", "x", HUB.x0, -1, D], ["Triangle -> hall", "x", TRI.x1, 1, D],
+    ["hall -> Machine", "x", HUB.x1, 1, D], ["Machine -> hall", "x", MIU.x0, -1, D],
+    ["hall -> Screen", "z", HUB.z1, 1, D], ["Screen -> hall", "z", SCR.z0, -1, D],
+    ["hall -> way out", "z", HUB.z0, -1, D],
+    ["Screen -> vestibule", "x", SCR.x0, -1, DOOR4], ["vestibule -> Screen", "x", VEST.x1, 1, DOOR4],
+    ["vestibule -> stairs", "x", VEST.x0, -1, DOOR4], ["stairs -> vestibule", "x", STAIR.x1, 1, DOOR4],
+    ["vestibule -> List", "z", VEST.z1, 1, DOOR5], ["List -> vestibule", "z", LIST.z0, -1, DOOR5],
+    ["List -> Prover", "x", LIST.x0, -1, DOOR6], ["Prover -> List", "x", PRV.x1, 1, DOOR6],
+  ];
+  assert.equal(w.doors.length, doorways.length, "a new doorway needs a row here");
+  for (const [name, axis, at, dir, [c0, c1]] of doorways) for (const side of [c0 - 0.1, c1 + 0.1]) {
+    const from = at - dir * 1.5, yaw = axis === "x" ? (dir > 0 ? Math.PI : 0) : -dir * Math.PI / 2;
+    let me = axis === "x" ? Walk.spawn(from, side, yaw) : Walk.spawn(side, from, yaw);
+    for (let i = 0; i < 60; i++) me = Walk.step(me, {forward: 1, right: 0}, 1 / 30, w);
+    assert.ok((me[axis] - at) * dir > 0.5, `${name} from ${side.toFixed(2)} (at ${me.x.toFixed(2)}, ${me.z.toFixed(2)})`);
+  }
+});
+
+test("walking from the hall's centre at a slight angle takes you through each of its doors", () => {
+  const w = World.collision({gateOpen: true, solved: ALL_SOLVED});
+  for (const [name, yaw, axis, dir] of [["west", 0, "x", -1], ["north", Math.PI / 2, "z", -1], ["east", Math.PI, "x", 1], ["south", -Math.PI / 2, "z", 1]])
+    for (const deg of [-18, -12, -6, 6, 12, 18]) {
+      let me = Walk.spawn(0, 0, yaw + deg * Math.PI / 180);
+      for (let i = 0; i < 120; i++) me = Walk.step(me, {forward: 1, right: 0}, 1 / 30, w);
+      assert.ok(me[axis] * dir > 6.6, `${name} door at ${deg} degrees (at ${me.x.toFixed(2)}, ${me.z.toFixed(2)})`);
+    }
+  // the walk the 0.3.0 playtest reported as catching on the way out's frame (docs/playtests/0.3.0, s02)
+  let me = Walk.spawn(0.9, 7, 94 * Math.PI / 180);
+  for (let i = 0; i < 168; i++) me = Walk.step(me, {forward: 1, right: 0}, 1 / 30, w);
+  assert.ok(me.z < World.HUB.z0 - 0.5, `into the passage (at ${me.x.toFixed(2)}, ${me.z.toFixed(2)})`);
+});
+
 test("the List to the Prover: sealed until the List is solved, then the desk of cards and the lectern", () => {
   const sealed = World.collision({gateOpen: true, solved: {list: false}});
   let me = walk(Walk.spawn(-13.5, 31, 0), [[-20, 31]], sealed, 8);

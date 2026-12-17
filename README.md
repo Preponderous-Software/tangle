@@ -227,7 +227,8 @@ itself.
 - **Checks.** Run `npm install && npx playwright install chromium` once for the two browser tools, with the game served on port 8781.
   - `npm test` (node) covers the tribar's alignment and normals, the MIU invariant, walking, the
     Screen's sentences and answers, the List's diagonal and the librarian's answers, the Prover's
-    cards, card 81's dial and the questions about it, and every route through the house.
+    cards, card 81's dial and the questions about it, loading real saves, the release's version and
+    file list, and every route and doorway through the house.
   - `npm run shots` drives the game frame by frame
     (`?drive=1`), screenshots fixed poses (and the title card, and a player's first seconds) into
     `shots/`, and fails on any console error, including a mesh the engine refuses.
