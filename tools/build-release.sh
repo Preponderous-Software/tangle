@@ -10,7 +10,7 @@
 #
 #   tools/build-release.sh 0.3.0 "$(git rev-parse HEAD)" dist
 #
-# The file list is the one in .github/workflows/test.yml's "Gather the site" step; keep the two in step
+# The file list is the one in .github/workflows/test.yml's deploy-prepare script; keep the two in step
 # (tests/release.test.mjs checks).
 set -euo pipefail
 

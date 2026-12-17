@@ -27,7 +27,7 @@ Two places hold the version, and must agree (`tests/release.test.mjs` and the wo
 | `tangle-<version>-web.zip.sha256` | Its SHA-256, in the format `sha256sum -c` reads |
 
 [`tools/build-release.sh`](../tools/build-release.sh) builds it; its file list matches the deploy's
-"Gather the site" step in `test.yml` (`tests/release.test.mjs` checks). To build it locally:
+`deploy-prepare` script in `test.yml` (`tests/release.test.mjs` checks). To build it locally:
 
 ```bash
 tools/build-release.sh 0.3.0 "$(git rev-parse HEAD)" dist
