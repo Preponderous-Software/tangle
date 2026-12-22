@@ -27,7 +27,7 @@ appears in place.
   and look straight at it, and it fills with copies of itself, spiralling down. Once you've seen it
   many levels deep, a lectern wakes up with sentences that talk about themselves ("This sentence has
   five words."), which you sort into true and false. The last one is "This sentence is false." Both
-  answers lead to a contradiction, and only then does a third button light: *can't be either*. The
+  answers lead to a contradiction, and only then does a third button light: *neither*. The
   debrief explains how Gödel's "This sentence can't be proved" differs: it isn't a paradox, it's true
   and unprovable.
 
@@ -185,12 +185,12 @@ itself.
   - The target is 6 levels in landscape and 4 on a portrait phone, where the copies shrink faster.
   - Wrong answers at the lectern explain why.
 - **The Staircase:**
-  - Every floor exists in three copies, a loop's height apart.
+  - The stairs are drawn in five copies, a loop's height apart; the middle three have floors to walk on.
   - Each time you pass C, the game quietly moves you down (or up) one loop. The geometry repeats, so
     the view doesn't change.
   - It counts the loops, so the height readout keeps climbing.
-- **Sound:** all synthesized: footsteps, a quiet tone for each room, button clicks, and chords when
-  you solve something.
+- **Sound:** all synthesized: footsteps, a quiet tone in the hall and each room but the Staircase
+  (whose landings play their own notes), button clicks, and chords when you solve something.
 
 ## How it's built
 
@@ -228,7 +228,7 @@ itself.
   - `npm test` (node) covers the tribar's alignment and normals, the MIU invariant, walking, the
     Screen's sentences and answers, the List's diagonal and the librarian's answers, the Prover's
     cards, card 81's dial and the questions about it, loading real saves, the release's version and
-    file list, and every route and doorway through the house.
+    file list, the button presses in `media.json`, and every route and doorway through the house.
   - `npm run shots` drives the game frame by frame
     (`?drive=1`), screenshots fixed poses (and the title card, and a player's first seconds) into
     `shots/`, and fails on any console error, including a mesh the engine refuses.

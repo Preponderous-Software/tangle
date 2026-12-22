@@ -1,7 +1,8 @@
-// Tangle: the page. Boots the Strata hall engine, builds the house, runs walking, the two puzzles,
-// the narration and the sound. Pure logic lives in miu.js, tribar.js, world.js and save.js; the
-// shell around the rooms (cards, menu, input, HUD, engine plumbing) is the room kit's (src/kit/,
-// vendored from Preponderous-Software/room-kit: see tools/room-kit).
+// Tangle: the page. Boots the Strata hall engine, builds the house, runs walking, the puzzles,
+// the narration and the sound. Pure logic lives in miu.js, sentences.js, diagonal.js, prover.js,
+// tribar.js, world.js and save.js; the shell around the rooms (cards, menu, input, HUD, engine
+// plumbing) is the room kit's (src/kit/, vendored from Preponderous-Software/room-kit: see
+// tools/room-kit).
 import {v3, MeshBuilder} from "./kit/geom.js";
 import * as Walk from "./kit/walk.js";
 import {moves, MAX_LEN} from "./miu.js";

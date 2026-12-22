@@ -1,5 +1,5 @@
-// The house: three rooms, their walls (meshes and collision), floors, lights and the fixed places
-// the game logic needs. Metres, y up. Pure data + mesh building (no DOM, no engine).
+// The house: the hall and six rooms, their walls (meshes and collision), floors, lights and the
+// fixed places the game logic needs. Metres, y up. Pure data + mesh building (no DOM, no engine).
 import {MeshBuilder} from "./kit/geom.js";
 import {EYE} from "./kit/walk.js";
 
