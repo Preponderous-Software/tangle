@@ -407,7 +407,7 @@
           ]
         },
         {
-          "js": "__tangle.press('gnum'); __tangle.press('gnum')"
+          "js": "for (let k = 0; k < 4; k++) __tangle.press('gten'); for (let k = 0; k < 4; k++) __tangle.press('gone')"
         },
         {
           "frames": 1
@@ -463,7 +463,7 @@
           "frames": 2
         },
         {
-          "js": "__tangle.press('g12'); __tangle.press('g47'); while (__tangle.state.prv.blank !== 81) __tangle.press('gnum'); __tangle.press('g81')"
+          "js": "__tangle.press('g12'); __tangle.press('g47'); for (let k = 0; k < 4; k++) __tangle.press('gten'); for (let k = 0; k < 4; k++) __tangle.press('gone'); __tangle.press('g81')"
         },
         {
           "wait": 6800
@@ -503,7 +503,7 @@
           "frames": 2
         },
         {
-          "js": "__tangle.press('g12'); __tangle.press('g47'); while (__tangle.state.prv.blank !== 81) __tangle.press('gnum'); __tangle.press('g81')"
+          "js": "__tangle.press('g12'); __tangle.press('g47'); for (let k = 0; k < 4; k++) __tangle.press('gten'); for (let k = 0; k < 4; k++) __tangle.press('gone'); __tangle.press('g81')"
         },
         {
           "wait": 6800

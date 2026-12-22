@@ -23,7 +23,7 @@ happened.
 - A click on the view captures the mouse; then `pt look DX DY` turns too. `Escape` releases it, which
   opens the pause menu (`screen: PAUSE`); click Resume or press `Escape` again.
 - After a puzzle is solved, a debrief card appears (`screen: DEBRIEF`). Read it, then press
-  `Return` or click Continue.
+  `Return` or click Carry on.
 
 ## Finding your way
 
