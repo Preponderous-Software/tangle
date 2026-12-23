@@ -17,6 +17,7 @@ import {SENTENCES, answer as answerSentence, nestingDepth} from "./sentences.js"
 import * as Diag from "./diagonal.js";
 import * as Prover from "./prover.js";
 import * as Save from "./save.js";
+import {reached, roomEntered, roomSolved} from "./reached.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -429,6 +430,7 @@ function proverAnswer(id) {
 }
 function solveGodel() {
   state.solved.godel = true;
+  roomSolved(state.solved);
   state.prv.msg = "Card 81 is true, and the Prover will never prove it."; state.prv.good = true;
   save(); refreshDoors(); refreshItems(); refreshProver(); refreshLights(); refreshPoints(); Audio.stamp(); Audio.cue("solve"); flash();
   setTimeout(() => debrief({title: "True, and it can't be proved.",
@@ -522,6 +524,7 @@ function questionAnswer(id) {
 
 function solveList() {
   state.solved.list = true;
+  roomSolved(state.solved);
   save(); refreshDoors(); refreshItems(); Audio.cue("solve"); flash();
   setTimeout(() => debrief({title: "No list holds them all.",
     what: "The winning row is built from the list itself: tile 1 the opposite of row 1's tile 1, tile 2 the opposite of row 2's tile 2, and on down. " +
@@ -750,6 +753,7 @@ function topAnswer(id) {
 
 function solveStair() {
   state.solved.stair = true;
+  roomSolved(state.solved);
   save(); refreshDoors(); refreshItems(); Audio.cue("solve"); flash();
   setTimeout(() => debrief({title: "There is no top.",
     what: "Every flight went up one whole tone, C to D to E and on to A\u266f, and the next one up brought you back to C, at the door. " +
@@ -763,6 +767,7 @@ function solveStair() {
 
 function solveScreen() {
   state.solved.scr = true;
+  roomSolved(state.solved);
   save(); refreshDoors(); refreshItems(); Audio.cue("solve"); flash();
   setTimeout(() => debrief({title: "This sentence is false.",
     what: "The screen showed a picture that contains itself, and the sentences talked about themselves. Most of them were simply true or false. " +
@@ -810,6 +815,7 @@ function loopHall() {
   state.hallLoops++;
   if (state.epilogue) { if (state.hallLoops > 1) say("Round again: straight ahead, and back in the hall.", 4000); return; }
   state.epilogue = true;
+  reached("hall-loop-walked");
   save(); refreshDoors(); Audio.cue("solve");
   say("You walked straight ahead, out through the far wall, and came back into the hall through the door opposite.", 8000, true);
   objective(endObjective());
@@ -894,6 +900,7 @@ function maybeOpenGate() {
 function declare() {
   if (state.solved.miu) return;
   state.solved.miu = true;
+  roomSolved(state.solved);
   save(); refreshDoors(); refreshItems(); refreshLights(); refreshPoints(); Audio.cue("solve"); flash();
   setTimeout(() => debrief({title: "MU can't be made.",
     what: "Inside the machine you could press buttons forever without making MU, and the buttons alone could never tell you to stop. " +
@@ -937,6 +944,7 @@ function flash() {
 }
 function solveTribar() {
   state.solved.tribar = true; state.hint = true; state.glow = 1;
+  roomSolved(state.solved);
   save(); refreshDoors(); Audio.warmth(0); Audio.cue("solve"); flash();
   document.querySelector("#cross .fill").style.strokeDashoffset = 69.1;
   say("There: three beams closing into a loop. Now take a few steps sideways and watch it.", 7000, true);
@@ -990,6 +998,7 @@ function enterRoom(r) {
   }
   if (state.seenRooms.has(r)) return;
   state.seenRooms.add(r); save();
+  roomEntered(r, state.seenRooms);
   if (r === "tri" && !state.solved.tribar) {
     say("Somewhere in here is a triangle that shouldn't exist.", 4500);
     say("Read the plaque on the wall to your right, then explore. As you get close, a tone rises and the ring round the crosshair glows.", 8000);
